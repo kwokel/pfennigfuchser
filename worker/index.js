@@ -1,6 +1,6 @@
 // Pfennigfuchser Sync-Server (Cloudflare Worker + D1)
 //
-// Diese Datei komplett ins Cloudflare-Dashboard kopieren (Worker → Code bearbeiten).
+// Wird bei jedem Push auf main automatisch von Cloudflare veröffentlicht (siehe wrangler.toml).
 // Die App selbst läuft auf GitHub Pages; der Worker speichert nur die Daten.
 //
 //   GET    /api/health              -> { ok }                     (ohne Passwort)
@@ -10,10 +10,8 @@
 //   GET    /api/docs/<pfad>         -> { data, updated } oder 404   (z. B. lists/current)
 //   PUT    /api/docs/<pfad>         -> Dokument speichern
 //
-// Einstellungen im Dashboard (Worker → Einstellungen):
-//   Bindung   DB               -> D1-Datenbank "pfennigfuchser"
-//   Variable  ALLOWED_ORIGINS  -> https://kwokel.github.io
-//   Secret    APP_TOKEN        -> dein Passwort für die App
+// DB und ALLOWED_ORIGINS kommen aus wrangler.toml.
+// Secret APP_TOKEN (Passwort für die App) wird im Cloudflare-Dashboard gesetzt.
 
 const MAX_BODY = 64 * 1024;
 

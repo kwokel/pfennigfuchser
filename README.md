@@ -23,25 +23,19 @@ Lebensmittelpreise über mehrere Supermärkte tracken, den günstigsten Grundpre
 
 Im Repo liegen keine Preise und keine Passwörter.
 
-## Sync-Server einrichten (einmalig, im Browser, ohne Node.js)
+## Sync-Server
 
-Die D1-Datenbank `pfennigfuchser` ist schon angelegt und mit den Startdaten befüllt. Es fehlt nur der Worker:
+Der Worker `pfennigfuchser` läuft unter **https://pfennigfuchser.kwokel182.workers.dev** und ist mit diesem Repo verbunden (Cloudflare Workers Builds): **jeder Push auf `main` baut und veröffentlicht ihn automatisch** in der Cloud – lokal wird kein Node.js gebraucht. Konfiguration (D1-Bindung, erlaubte Origins) steht in `wrangler.toml`.
 
-1. **Worker anlegen:** [dash.cloudflare.com](https://dash.cloudflare.com) → *Compute (Workers)* → *Workers & Pages* → *Create* → *Start with Hello World* → Name **`pfennigfuchser`** → *Deploy*.
-2. **Code einfügen:** *Edit code* → den gesamten Inhalt von [`worker/index.js`](worker/index.js) einfügen (alten Code ersetzen) → *Deploy*.
-3. **Datenbank verbinden:** Im Worker *Settings* → *Bindings* → *Add binding* → *D1 database* → Variablenname **`DB`**, Datenbank **`pfennigfuchser`** → *Add binding*.
-4. **Variablen:** *Settings* → *Variables and Secrets* → *Add*:
-   - Typ *Text*, Name **`ALLOWED_ORIGINS`**, Wert **`https://kwokel.github.io`**
-   - Typ *Secret*, Name **`APP_TOKEN`**, Wert: ein langes Passwort, das du dir ausdenkst
-   → *Deploy*.
-5. **Prüfen:** `https://pfennigfuchser.DEINNAME.workers.dev/api/health` im Browser öffnen. Es sollte `{"ok":true,"db":true,"token":true}` erscheinen.
-6. **App verbinden:** https://kwokel.github.io/pfennigfuchser/ öffnen → unten *Daten sichern & übertragen* → *Sync-Server*: Worker-Adresse (`https://pfennigfuchser.DEINNAME.workers.dev`) und Passwort → *Verbinden*. Auf jedem Gerät einmal.
+Einmalig von Hand im Dashboard nötig:
 
-Ab dann gleichen sich alle Geräte automatisch ab (alle 15 Sekunden und beim Öffnen der App). Offline gespeicherte Änderungen werden nachgereicht.
+- **Passwort:** Worker → *Settings* → *Variables and Secrets* → *Add* → Typ *Secret*, Name **`APP_TOKEN`**, Wert: ein langes Passwort → *Deploy*.
+
+Prüfen: https://pfennigfuchser.kwokel182.workers.dev/api/health sollte `{"ok":true,"db":true,"token":true}` zeigen.
+
+**App verbinden:** https://kwokel.github.io/pfennigfuchser/ öffnen → unten *Daten sichern & übertragen* → *Sync-Server*: Adresse `https://pfennigfuchser.kwokel182.workers.dev` und Passwort → *Verbinden*. Auf jedem Gerät einmal. Danach gleichen sich alle Geräte automatisch ab (alle 15 Sekunden und beim Öffnen der App); offline gespeicherte Änderungen werden nachgereicht.
 
 **Kosten:** Der kostenlose Workers-Tarif reicht (100.000 Anfragen pro Tag, D1 bis 500 MB). Wird ein Limit erreicht, gibt es Fehlermeldungen, keine Rechnung.
-
-**Code-Updates am Worker:** neuen Inhalt von `worker/index.js` wieder unter *Edit code* einfügen → *Deploy*.
 
 ## Aufs Handy
 
