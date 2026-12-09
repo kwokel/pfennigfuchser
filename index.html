@@ -69,12 +69,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .top p,.top .stat{animation:fadeup 520ms var(--ease-enter) both}.top p{animation-delay:380ms}.top .stat{animation-delay:440ms}
 @keyframes rise{from{transform:translateY(105%)}to{transform:none}}
 @keyframes fadeup{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
-.top .wrap{position:relative}#syncDot{position:absolute;right:16px;top:8px;width:12px;height:12px;border-radius:50%;background:var(--gr-ink);border:2px solid var(--gr-ink)}#syncDot[data-s=ok]{background:var(--pri)}#syncDot[data-s=off]{background:var(--acc)}#syncDot[data-s=err]{background:#B91C1C}
+.top .wrap{position:relative}#syncDot{position:absolute;right:16px;top:4px;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:2px 10px 2px 8px;border-radius:99px;font-size:13px;font-weight:600;color:var(--gr-ink);background:color-mix(in oklab,var(--gr-hi) 70%,transparent);border:1px solid color-mix(in oklab,var(--gr-ink) 14%,transparent);text-decoration:none}
+#syncDot::before{content:"";width:8px;height:8px;border-radius:50%;background:#2E9E5B}#syncDot[data-s=off]::before{background:#D97706}#syncDot[data-s=err]::before{background:#B91C1C}
 .stat{display:flex;gap:10px;margin-top:14px;font-size:13px;flex-wrap:wrap;color:var(--gr-mute)}.stat span{background:color-mix(in oklab,var(--gr-hi) 60%,transparent);border:1px solid color-mix(in oklab,var(--gr-ink) 12%,transparent);border-radius:var(--r-sm);padding:8px 12px}.stat b{font-family:"Funnel Display",system-ui,sans-serif;font-weight:600;font-size:24px;display:block;line-height:1;color:var(--gr-ink);letter-spacing:-.03em}
 .msg{margin:12px 0;padding:10px 12px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);font-size:14px}
 </style>
 <header class="top"><div class="wrap">
-<h1 id="title" style="display:flex;align-items:center;gap:10px">Preise</h1><span id="syncDot" class="hide" role="img" aria-label="Sync-Status"></span>
+<h1 id="title" style="display:flex;align-items:center;gap:10px">Preise</h1><a id="syncDot" class="hide" href="#preise" data-sync-link>Synchron</a>
 <p id="sub">Günstigster Preis pro kg, l oder Stück – über alle Märkte.</p>
 <div class="stat" id="stats"></div>
 </div></header>
@@ -83,6 +84,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <style>
 .tools{display:flex;gap:8px;margin:14px 0 6px;flex-wrap:wrap}
 .in{width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card);font-size:16px;transition:border-color 140ms var(--ease),box-shadow 140ms var(--ease)}
+select.in{appearance:none;-webkit-appearance:none;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235F6B64' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+input[type=date].in{appearance:none;-webkit-appearance:none;line-height:1.2}
 .in:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in oklab,var(--pri) 55%,transparent)}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
 .chip{flex:none;min-height:44px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:14px}
@@ -141,11 +144,11 @@ form{display:grid;gap:12px;margin:16px 0}
 label{display:grid;gap:4px;font-size:14px;font-weight:600}
 .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
 .row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
-.btn{min-height:48px;padding:10px 24px;border-radius:var(--r-btn);border:0;background:var(--pri);color:var(--onpri);font-weight:600;font-size:16px}
+.btn{min-height:48px;padding:10px 16px;text-wrap:balance;line-height:1.25;border-radius:var(--r-btn);border:0;background:var(--pri);color:var(--onpri);font-weight:600;font-size:16px}
 .btn.y{background:var(--pri);color:var(--onpri)}.btn.g{background:var(--card);color:var(--ink);border:1px solid color-mix(in oklab,var(--ink) 22%,transparent)}
-.live{background:var(--acc);color:var(--onacc);border-radius:var(--r-md);padding:12px 14px;display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.live{background:var(--acc);color:var(--onacc);border-radius:var(--r-md);padding:12px 16px;min-height:64px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .live .num{font-size:34px;line-height:1}
-.hint{font-size:13px;color:var(--mute);margin:0}
+.hint{font-size:13px;color:var(--mute);margin:0}.hint:empty,#fmsg:empty{display:none}
 </style>
 <style>
 .cam{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
@@ -186,9 +189,9 @@ label{display:grid;gap:4px;font-size:14px;font-weight:600}
 <p class="hint" id="liveCmp"></p>
 <div class="row2">
 <label>Datum<input class="in" id="fd" type="date"></label>
-<label>Notiz<input class="in" id="fn" placeholder="Angebot, Eigenmarke …"></label>
+<label>Notiz<input class="in" id="fn" placeholder="z. B. Angebot"></label>
 </div>
-<div class="row2"><button class="btn" id="fsave" type="submit">Preis speichern</button><button class="btn g" type="button" id="freset">Leeren</button></div>
+<div class="row2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><button class="btn" id="fsave" type="submit" style="white-space:nowrap">Preis speichern</button><button class="btn g" type="button" id="freset">Leeren</button></div>
 <p class="hint" id="fmsg" aria-live="polite"></p>
 </form>
 <datalist id="dlP"></datalist><datalist id="dlS"></datalist><datalist id="dlC"></datalist>
@@ -296,7 +299,7 @@ function remoteDb(cfg){
   const snapD=p=>({exists:p in st.docs,data:()=>st.docs[p].data,metadata:{}});
   const emit=()=>{subs.forEach(cb=>cb(snapP()));for(const p in dsubs)dsubs[p].forEach(cb=>cb(snapD(p)))};
   const api=(path,opt={})=>fetch(cfg.url+'/api/'+path,{...opt,headers:{authorization:'Bearer '+cfg.token,'content-type':'application/json',...(opt.headers||{})}});
-  function status(){const t=authFail?'Sync-Passwort falsch – bitte unten neu verbinden.':offline?`Offline – ${q.length} Änderung(en) warten und werden später übertragen.`:q.length?`${q.length} Änderung(en) werden übertragen …`:'Mit dem Sync-Server verbunden. Handy und Mac sehen dieselben Daten.';$('modeHint').textContent=t;$('syncDot').dataset.s=authFail?'err':offline?'off':'ok';$('syncDot').title=t}
+  function status(){const t=authFail?'Sync-Passwort falsch – bitte unten neu verbinden.':offline?`Offline – ${q.length} Änderung(en) warten und werden später übertragen.`:q.length?`${q.length} Änderung(en) werden übertragen …`:'Mit dem Sync-Server verbunden. Handy und Mac sehen dieselben Daten.';$('modeHint').textContent=t;$('syncDot').dataset.s=authFail?'err':offline?'off':'ok';$('syncDot').textContent=authFail?'Passwort?':offline?'Offline':q.length?'Sende …':'Synchron';$('syncDot').title=t}
   async function sync(){
     if(busy||authFail)return;busy=true;
     try{
@@ -713,6 +716,7 @@ function route(){
 }
 function placeInd(){const a=document.querySelector('.nav a[aria-current=page]'),i=$('navInd');if(!a||!i)return;i.style.width=a.offsetWidth+'px';i.style.transform='translateX('+a.offsetLeft+'px)'}
 addEventListener('resize',placeInd);
+$('syncDot').addEventListener('click',e=>{e.preventDefault();location.hash='preise';setTimeout(()=>{$('dataBox').open=true;$('dataBox').scrollIntoView({behavior:'smooth',block:'start'})},60)});
 addEventListener('hashchange',route);route();renderPrices();
 
 /* ---------- Datenbank ---------- */
@@ -723,7 +727,7 @@ pickDb().then(d=>{
   if(!db){clearTimeout(timer);showStatus('Speicher nicht verfügbar – bitte bei claude.ai angemeldet öffnen.');return}
   db.collection('prices').onSnapshot(snap=>{
     loaded=true;clearTimeout(timer);$('status').classList.add('hide');$('plist').removeAttribute('aria-busy');
-    entries=snap.docs.map(s=>({id:s.id,...s.data()}));renderPrices();fillLists();renderList();
+    entries=snap.docs.map(s=>({id:s.id,...s.data()})).filter(e=>e&&typeof e.product==='string'&&e.product.trim()&&num(e.price)>0&&num(e.qty)>0&&(e.unit in UL)).map(e=>({...e,price:num(e.price),qty:num(e.qty)}));renderPrices();fillLists();renderList();
   },err=>{clearTimeout(timer);showStatus('Preise konnten nicht geladen werden. Seite neu öffnen oder später nochmal versuchen.')});
   db.doc('lists/settings').onSnapshot(s=>{if(s.exists){ignored=[...(s.data().ignore||[])];renderPrices()}},()=>{});
   db.doc('lists/current').onSnapshot(s=>{if(s.exists&&!s.metadata?.hasPendingWrites){list={items:[...(s.data().items||[])].map(i=>({...i}))};if(!$('lt').value)$('lt').value=list.items.map(i=>(i.n>1?i.n+'x ':'')+i.t).join('\n');renderList()}});
