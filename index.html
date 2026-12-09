@@ -95,7 +95,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <p class="hint" id="modeHint" style="margin-top:8px"></p>
 <form id="syncForm" class="hide" style="margin:12px 0 4px;display:grid;gap:8px" autocomplete="on" novalidate>
 <h2 style="font-size:16px;margin:4px 0 0">Sync-Server (Cloudflare)</h2>
-<label>Adresse<input class="in" id="syncUrl" type="url" inputmode="url" placeholder="https://pfennigfuchser.….workers.dev" autocomplete="url"></label>
+<label>Adresse<input class="in" id="syncUrl" type="url" inputmode="url" placeholder="https://pfennigfuchser.DEINNAME.workers.dev" autocomplete="url"></label>
 <label>Passwort<input class="in" id="syncPw" type="password" autocomplete="current-password"></label>
 <div class="row2"><button class="btn" type="submit">Verbinden</button><button class="btn g hide" type="button" id="syncOff">Trennen</button></div>
 <p class="hint" id="syncMsg" aria-live="polite"></p>
@@ -306,7 +306,7 @@ async function pickDb(){
   if(ON_CLAUDE)return claude.use('db');
   const cfg=loadCfg();
   if(!cfg.url&&/^https?:$/.test(location.protocol)){const h=await health(location.origin);if(h){cfg.url=location.origin;$('syncUrl').value=location.origin}}
-  if(cfg.url&&cfg.token){const h=await health(cfg.url);SYNC={url:cfg.url.replace(/\/$/,''),token:cfg.token,ai:!!(h&&h.ai)};return remoteDb(SYNC)}
+  if(cfg.url&&cfg.token){SYNC={url:cfg.url.replace(/\/$/,''),token:cfg.token};return remoteDb(SYNC)}
   if(cfg.url)$('syncUrl').value=cfg.url;
   return localDb();
 }
@@ -538,15 +538,9 @@ async function readBarcode(c){
     return r.decode(bmp).getText();
   }catch(e){return null}
 }
-const AI_OK=()=>ON_CLAUDE||!!(SYNC&&SYNC.ai);
-const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
+// Foto-Funktionen (Barcode und KI) gibt es nur in der claude.ai-Version
+const AI_OK=()=>ON_CLAUDE;
 async function ask(prompt,blob){
-  if(!ON_CLAUDE){
-    if(!AI_OK())throw {code:'none'};
-    const r=await fetch(SYNC.url+'/api/ai',{method:'POST',headers:{authorization:'Bearer '+SYNC.token,'content-type':'application/json'},body:JSON.stringify({prompt,image:await b64(blob)})});
-    if(r.status===429)throw {code:'rate_limited'};if(!r.ok)throw {code:'failed'};
-    const j=await r.json();return j.value&&typeof j.value==='object'?j.value:{};
-  }
   const s=window.claude?await claude.use('sample'):null;if(!s)throw {code:'none'};
   const v=await s.json(prompt,{images:[blob],modelTier:'default'});return v&&typeof v==='object'?v:{};
 }
@@ -659,7 +653,7 @@ $('expFile').classList.toggle('hide',ON_CLAUDE);$('syncForm').classList.toggle('
 $('syncOff').classList.toggle('hide',!SYNC);$('syncDot').classList.toggle('hide',!SYNC);
 if(SYNC){$('syncUrl').value=SYNC.url;$('syncPw').value='';$('syncPw').placeholder='verbunden – nur zum Ändern eintragen'}
 if(!SYNC)$('modeHint').textContent=ON_CLAUDE?'Deine Preise sind in deinem claude.ai-Konto gespeichert. Mit dem Export überträgst du sie in die GitHub-Version.':'Deine Preise sind nur in diesem Browser gespeichert. Exportiere regelmäßig als Sicherung – oder richte unten den Sync-Server ein, dann gleichen sich Handy und Mac automatisch ab.';
-const ai=AI_OK();$('camR').closest('label').classList.toggle('hide',!ai);$('lcamL').classList.toggle('hide',!ai);document.querySelector('#camP').closest('label').querySelector('.bt').textContent=ai?'Produkt / Barcode':'Barcode scannen';document.querySelector('.cam').style.gridTemplateColumns=ai?'':'1fr';
+document.querySelector('.cam').classList.toggle('hide',!ON_CLAUDE);$('camMsg').classList.toggle('hide',!ON_CLAUDE);$('lcamL').classList.toggle('hide',!ON_CLAUDE);$('lcamL').parentElement.style.gridTemplateColumns=ON_CLAUDE?'':'1fr';
 if(!ON_CLAUDE&&!SYNC&&$('syncUrl').value)$('dataBox').open=true;
 }
 $('syncForm').addEventListener('submit',async ev=>{
