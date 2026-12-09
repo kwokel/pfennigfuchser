@@ -42,11 +42,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .top{background:var(--pri);color:var(--onpri);padding:20px 0 16px}
 .top h1{margin:0;font-size:32px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
 .top p{margin:4px 0 0;font-size:14px}
+.top .wrap{position:relative}#syncDot{position:absolute;right:16px;top:6px;width:12px;height:12px;border-radius:50%;background:#000;border:2px solid #000}#syncDot[data-s=ok]{background:#fff}#syncDot[data-s=off]{background:var(--acc)}#syncDot[data-s=err]{background:#B91C1C}
 .stat{display:flex;gap:18px;margin-top:10px;font-size:13px;flex-wrap:wrap}.stat b{font-size:22px;display:block;line-height:1}
 .msg{margin:12px 0;padding:10px 12px;border-radius:8px;background:var(--card);border:1px solid var(--line);font-size:14px}
 </style>
 <header class="top"><div class="wrap">
-<h1 id="title">Preise</h1>
+<h1 id="title" style="display:flex;align-items:center;gap:10px">Preise</h1><span id="syncDot" class="hide" role="img" aria-label="Sync-Status"></span>
 <p id="sub">Günstigster Preis pro kg, l oder Stück – über alle Märkte.</p>
 <div class="stat" id="stats"></div>
 </div></header>
@@ -92,6 +93,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </style>
 <details class="data" id="dataBox"><summary style="cursor:pointer;font-weight:700;min-height:28px">Daten sichern &amp; übertragen</summary>
 <p class="hint" id="modeHint" style="margin-top:8px"></p>
+<form id="syncForm" class="hide" style="margin:12px 0 4px;display:grid;gap:8px" autocomplete="on" novalidate>
+<h2 style="font-size:16px;margin:4px 0 0">Sync-Server (Cloudflare)</h2>
+<label>Adresse<input class="in" id="syncUrl" type="url" inputmode="url" placeholder="https://pfennigfuchser.….workers.dev" autocomplete="url"></label>
+<label>Passwort<input class="in" id="syncPw" type="password" autocomplete="current-password"></label>
+<div class="row2"><button class="btn" type="submit">Verbinden</button><button class="btn g hide" type="button" id="syncOff">Trennen</button></div>
+<p class="hint" id="syncMsg" aria-live="polite"></p>
+</form>
 <div class="row2"><button class="btn g" type="button" id="expCopy">Export kopieren</button><button class="btn g" type="button" id="expFile">Als Datei laden</button></div>
 <div class="row2"><label class="btn g" style="display:flex;align-items:center;justify-content:center">Datei importieren<input type="file" id="impFile" accept=".json,application/json,text/plain" class="hide"></label><button class="btn g" type="button" id="impPasteBtn">Text einfügen</button></div>
 <textarea class="in hide" id="impText" rows="4" placeholder="Exportierten Text hier einfügen …" aria-label="Exportierte Daten einfügen"></textarea>
@@ -242,6 +250,65 @@ function localDb(){
   return {local:true,
     collection:()=>({onSnapshot(cb){subs.push(cb);setTimeout(()=>cb(snapP()),0)},doc:id=>({set:async d=>{st.prices[id]=JSON.parse(JSON.stringify(d));save();emit()},delete:async()=>{delete st.prices[id];save();emit()}})}),
     doc:p=>({onSnapshot(cb){(dsubs[p]=dsubs[p]||[]).push(cb);setTimeout(()=>cb(snapD(p)),0)},set:async d=>{st.docs[p]=JSON.parse(JSON.stringify(d));save()}})};
+}
+
+/* Sync-Server (Cloudflare Worker + D1): lokaler Cache + Warteschlange, Abgleich alle 15 s und beim Zurückkehren in die App */
+const CFG_KEY='pfennigfuchser:sync';
+let SYNC=null; // {url, token, ai}
+const loadCfg=()=>{try{return JSON.parse(localStorage.getItem(CFG_KEY))||{}}catch(e){return {}}};
+function remoteDb(cfg){
+  const CK='pfennigfuchser:cache:'+cfg.url,QK='pfennigfuchser:queue:'+cfg.url;
+  let st={prices:{},docs:{},since:0};try{const r=localStorage.getItem(CK);if(r)st=JSON.parse(r)}catch(e){}
+  let q=[];try{q=JSON.parse(localStorage.getItem(QK))||[]}catch(e){}
+  const subs=[],dsubs={};let busy=false,authFail=false,offline=false;
+  const persist=()=>{try{localStorage.setItem(CK,JSON.stringify(st));localStorage.setItem(QK,JSON.stringify(q))}catch(e){}};
+  const snapP=()=>({docs:Object.entries(st.prices).map(([id,d])=>({id,data:()=>d})),metadata:{fromCache:false}});
+  const snapD=p=>({exists:p in st.docs,data:()=>st.docs[p].data,metadata:{}});
+  const emit=()=>{subs.forEach(cb=>cb(snapP()));for(const p in dsubs)dsubs[p].forEach(cb=>cb(snapD(p)))};
+  const api=(path,opt={})=>fetch(cfg.url+'/api/'+path,{...opt,headers:{authorization:'Bearer '+cfg.token,'content-type':'application/json',...(opt.headers||{})}});
+  function status(){const t=authFail?'Sync-Passwort falsch – bitte unten neu verbinden.':offline?`Offline – ${q.length} Änderung(en) warten und werden später übertragen.`:q.length?`${q.length} Änderung(en) werden übertragen …`:'Mit dem Sync-Server verbunden. Handy und Mac sehen dieselben Daten.';$('modeHint').textContent=t;$('syncDot').dataset.s=authFail?'err':offline?'off':'ok';$('syncDot').title=t}
+  async function sync(){
+    if(busy||authFail)return;busy=true;
+    try{
+      while(q.length){const o=q[0];
+        const r=o.op==='set'?await api('prices/'+o.id,{method:'PUT',body:JSON.stringify(o.data)}):o.op==='del'?await api('prices/'+o.id,{method:'DELETE'}):await api('docs/'+o.path,{method:'PUT',body:JSON.stringify(o.data)});
+        if(r.status===401){authFail=true;break}
+        if(!r.ok&&r.status<500){q.shift();continue}
+        if(!r.ok)throw new Error('server');
+        q.shift();persist();
+      }
+      if(!authFail){
+        const r=await api('prices?since='+st.since);if(r.status===401){authFail=true}else if(r.ok){const j=await r.json();
+          for(const x of j.prices){if(x.deleted)delete st.prices[x.id];else if(!q.some(o=>o.id===x.id))st.prices[x.id]=x.data}
+          if(j.prices.length||!st.since){st.since=j.now-1;persist();emit()}else st.since=j.now-1}
+        for(const p in dsubs){if(q.some(o=>o.path===p))continue;const d=await api('docs/'+p);if(d.ok){const j=await d.json();if(!st.docs[p]||st.docs[p].updated!==j.updated){st.docs[p]=j;persist();dsubs[p].forEach(cb=>cb(snapD(p)))}}}
+      }
+      offline=false;
+    }catch(e){offline=true}
+    busy=false;persist();status();
+  }
+  const kick=()=>{status();setTimeout(sync,0)};
+  setInterval(()=>{if(document.visibilityState==='visible')sync()},15000);
+  addEventListener('focus',sync);addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+  // Daten aus der Nur-im-Browser-Version einmalig mit hochladen
+  try{const old=JSON.parse(localStorage.getItem('pfennigfuchser:v1')||'null');const mk='pfennigfuchser:migrated:'+cfg.url;
+    if(old&&old.prices&&!localStorage.getItem(mk)){for(const [id,d] of Object.entries(old.prices)){if(!st.prices[id]){st.prices[id]=d;q.push({op:'set',id,data:d})}}localStorage.setItem(mk,'1');persist()}}catch(e){}
+  setTimeout(sync,0);
+  return {remote:true,sync,
+    collection:()=>({onSnapshot(cb){subs.push(cb);setTimeout(()=>cb(snapP()),0)},doc:id=>({
+      set:async d=>{d=JSON.parse(JSON.stringify(d));st.prices[id]=d;q=q.filter(o=>o.id!==id);q.push({op:'set',id,data:d});persist();emit();kick()},
+      delete:async()=>{delete st.prices[id];q=q.filter(o=>o.id!==id);q.push({op:'del',id});persist();emit();kick()}})}),
+    doc:p=>({onSnapshot(cb){(dsubs[p]=dsubs[p]||[]).push(cb);setTimeout(()=>{if(p in st.docs)cb(snapD(p));sync()},0)},
+      set:async d=>{d=JSON.parse(JSON.stringify(d));st.docs[p]={data:d,updated:-1};q=q.filter(o=>o.path!==p);q.push({op:'doc',path:p,data:d});persist();kick()}})};
+}
+async function health(url){try{const r=await fetch(url.replace(/\/$/,'')+'/api/health',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();return j&&j.ok?j:null}catch(e){return null}}
+async function pickDb(){
+  if(ON_CLAUDE)return claude.use('db');
+  const cfg=loadCfg();
+  if(!cfg.url&&/^https?:$/.test(location.protocol)){const h=await health(location.origin);if(h){cfg.url=location.origin;$('syncUrl').value=location.origin}}
+  if(cfg.url&&cfg.token){const h=await health(cfg.url);SYNC={url:cfg.url.replace(/\/$/,''),token:cfg.token,ai:!!(h&&h.ai)};return remoteDb(SYNC)}
+  if(cfg.url)$('syncUrl').value=cfg.url;
+  return localDb();
 }
 
 /* ---------- Datenlogik ---------- */
@@ -471,7 +538,15 @@ async function readBarcode(c){
     return r.decode(bmp).getText();
   }catch(e){return null}
 }
+const AI_OK=()=>ON_CLAUDE||!!(SYNC&&SYNC.ai);
+const b64=blob=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=no;r.readAsDataURL(blob)});
 async function ask(prompt,blob){
+  if(!ON_CLAUDE){
+    if(!AI_OK())throw {code:'none'};
+    const r=await fetch(SYNC.url+'/api/ai',{method:'POST',headers:{authorization:'Bearer '+SYNC.token,'content-type':'application/json'},body:JSON.stringify({prompt,image:await b64(blob)})});
+    if(r.status===429)throw {code:'rate_limited'};if(!r.ok)throw {code:'failed'};
+    const j=await r.json();return j.value&&typeof j.value==='object'?j.value:{};
+  }
   const s=window.claude?await claude.use('sample'):null;if(!s)throw {code:'none'};
   const v=await s.json(prompt,{images:[blob],modelTier:'default'});return v&&typeof v==='object'?v:{};
 }
@@ -495,13 +570,13 @@ async function camProduct(f){const m=$('camMsg');
   if(hit){fillForm({...hit,price:'',date:today(),note:'',store:$('fs').value||''},false);$('fbc').value=code;
     const p=findGroup(hit.product);
     m.textContent=`Barcode ${code} erkannt: ${hit.product}. Bester bisher: ${p.best.store||'Unbekannt'} mit ${eur(unitPrice(p.best))}/${UNITS[p.best.unit]}. Lese Preis vom Foto …`}
-  else if(!ON_CLAUDE){
+  else if(!AI_OK()){
     if(code){fillForm({store:$('fs').value||'',date:today()},false);$('fbc').value=code;m.textContent=`Barcode ${code} ist neu. Trag das Produkt ein – beim Speichern merkt sich die App den Barcode.`;$('fp').focus()}
     else m.textContent='Kein Barcode erkannt. Foto näher und scharf aufnehmen, Barcode quer ins Bild.';
     return;
   }
   else m.textContent=code?`Barcode ${code} ist neu. Claude liest das Produkt vom Foto …`:'Kein Barcode gefunden. Claude liest das Produkt vom Foto …';
-  if(hit&&!ON_CLAUDE){m.textContent=m.textContent.replace(' Lese Preis vom Foto …',' Preis eintippen.');$('fpr').focus();return}
+  if(hit&&!AI_OK()){m.textContent=m.textContent.replace(' Lese Preis vom Foto …',' Preis eintippen.');$('fpr').focus();return}
   try{
     const v=await ask(`Foto aus einem spanischen Supermarkt: Produkt, Verpackung und/oder Regal-Preisschild. ${ctx()} Antworte NUR mit JSON: {"product": kurzer deutscher Produktname (spanische Eigennamen dürfen bleiben), "category": eine der bekannten Kategorien oder eine neue kurze, "price": Packungspreis in Euro als Zahl oder null wenn kein Preis sichtbar, "qty": Packungsinhalt als Zahl oder null, "unit": "g", "kg", "ml", "l" oder "EA" (Stück), "barcode": EAN-Ziffern wenn lesbar, sonst null}.`,await toBlob(c));
     const it=normItem(v);
@@ -579,9 +654,27 @@ async function doImport(txt){
 }
 $('impGo').addEventListener('click',()=>doImport($('impText').value));
 $('impFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(f)doImport(await f.text())});
-$('expFile').classList.toggle('hide',ON_CLAUDE);
-$('modeHint').textContent=ON_CLAUDE?'Deine Preise sind in deinem claude.ai-Konto gespeichert. Mit dem Export überträgst du sie in die GitHub-Version.':'Deine Preise sind nur in diesem Browser gespeichert. Exportiere regelmäßig als Sicherung – und um sie aufs Handy oder den Mac zu übertragen.';
-if(!ON_CLAUDE){$('camR').closest('label').classList.add('hide');$('lcamL').classList.add('hide');document.querySelector('#camP').closest('label').querySelector('.bt').textContent='Barcode scannen';document.querySelector('.cam').style.gridTemplateColumns='1fr'}
+function applyMode(){
+$('expFile').classList.toggle('hide',ON_CLAUDE);$('syncForm').classList.toggle('hide',ON_CLAUDE);
+$('syncOff').classList.toggle('hide',!SYNC);$('syncDot').classList.toggle('hide',!SYNC);
+if(SYNC){$('syncUrl').value=SYNC.url;$('syncPw').value='';$('syncPw').placeholder='verbunden – nur zum Ändern eintragen'}
+if(!SYNC)$('modeHint').textContent=ON_CLAUDE?'Deine Preise sind in deinem claude.ai-Konto gespeichert. Mit dem Export überträgst du sie in die GitHub-Version.':'Deine Preise sind nur in diesem Browser gespeichert. Exportiere regelmäßig als Sicherung – oder richte unten den Sync-Server ein, dann gleichen sich Handy und Mac automatisch ab.';
+const ai=AI_OK();$('camR').closest('label').classList.toggle('hide',!ai);$('lcamL').classList.toggle('hide',!ai);document.querySelector('#camP').closest('label').querySelector('.bt').textContent=ai?'Produkt / Barcode':'Barcode scannen';document.querySelector('.cam').style.gridTemplateColumns=ai?'':'1fr';
+if(!ON_CLAUDE&&!SYNC&&$('syncUrl').value)$('dataBox').open=true;
+}
+$('syncForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();const url=$('syncUrl').value.trim().replace(/\/$/,''),pw=$('syncPw').value;
+  if(!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/.test(url)){$('syncMsg').textContent='Bitte die https-Adresse deines Workers eintragen.';return}
+  if(!pw&&!(SYNC&&SYNC.url===url)){$('syncMsg').textContent='Bitte das Passwort eintragen.';$('syncPw').focus();return}
+  const token=pw||SYNC.token;$('syncMsg').innerHTML='<span class="spin" aria-hidden="true"></span> Prüfe Verbindung …';
+  try{const r=await fetch(url+'/api/prices?since='+Date.now(),{headers:{authorization:'Bearer '+token}});
+    if(r.status===401){$('syncMsg').textContent='Passwort falsch.';return}
+    if(!r.ok){$('syncMsg').textContent='Server antwortet nicht richtig (Status '+r.status+').';return}
+  }catch(e){$('syncMsg').textContent='Server nicht erreichbar. Adresse prüfen – und ob diese Seite in ALLOWED_ORIGINS steht.';return}
+  try{localStorage.setItem(CFG_KEY,JSON.stringify({url,token}))}catch(e){$('syncMsg').textContent='Browser lässt kein Speichern zu (privater Modus?).';return}
+  $('syncMsg').textContent='Verbunden – lade neu …';setTimeout(()=>location.reload(),400);
+});
+$('syncOff').addEventListener('click',()=>{try{const c=loadCfg();localStorage.setItem(CFG_KEY,JSON.stringify({url:c.url||''}))}catch(e){}location.reload()});
 
 /* ---------- Navigation ---------- */
 const VIEWS={preise:['Preise','Günstigster Preis pro kg, l oder Stück – über alle Märkte.'],erfassen:['Preis erfassen','Im Laden schnell eintippen – der Grundpreis rechnet mit.'],einkauf:['Einkauf','Liste rein, pro Supermarkt wieder raus.']};
@@ -598,8 +691,8 @@ addEventListener('hashchange',route);route();renderPrices();
 /* ---------- Datenbank ---------- */
 const showStatus=t=>{$('status').classList.remove('hide');$('status').textContent=t;$('plist').innerHTML='';$('plist').removeAttribute('aria-busy')};
 const timer=setTimeout(()=>{if(!loaded)showStatus('Die Preise brauchen länger als sonst. Bist du online und angemeldet?')},10000);
-(ON_CLAUDE?claude.use('db'):Promise.resolve(localDb())).then(d=>{
-  db=d;
+pickDb().then(d=>{
+  db=d;applyMode();
   if(!db){clearTimeout(timer);showStatus('Speicher nicht verfügbar – bitte bei claude.ai angemeldet öffnen.');return}
   db.collection('prices').onSnapshot(snap=>{
     loaded=true;clearTimeout(timer);$('status').classList.add('hide');$('plist').removeAttribute('aria-busy');

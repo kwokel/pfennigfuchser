@@ -1,0 +1,25 @@
+name = "pfennigfuchser"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+# Die App selbst (index.html, Icons, Manifest) wird als statische Datei ausgeliefert.
+# Was nicht ausgeliefert werden soll, steht in .assetsignore.
+[assets]
+directory = "."
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pfennigfuchser"
+database_id = "678c1966-6b1b-44be-9d2b-1b46b866b266"
+migrations_dir = "worker/migrations"
+
+[vars]
+# Seiten, die außer dem Worker selbst auf die API zugreifen dürfen (kommagetrennt)
+ALLOWED_ORIGINS = "https://kwokel.github.io"
+# Modell für die Foto-Erkennung
+MODEL = "claude-sonnet-5-5"
+
+# Secrets (nicht hier eintragen!):
+#   npx wrangler secret put APP_TOKEN
+#   npx wrangler secret put ANTHROPIC_API_KEY   (optional, für Fotos)
