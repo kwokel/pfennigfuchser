@@ -5,6 +5,8 @@ name = "pfennigfuchser"
 main = "worker/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+# Variablen und Secrets aus dem Dashboard bei jedem automatischen Deploy behalten
+keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
